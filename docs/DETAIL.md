@@ -13,8 +13,8 @@
 
 入口是侧栏**更多**菜单里的一行 **插件组合预设**（`sidebar.panellist.actions`，order 40），点一下就打开 Plugins 页并选中其中的 **组合预设** 标签。
 
-- **为什么不放底部**：`sidebar.footer.action` 是一条不换行的横向动作条（`.footerActions{display:flex}`，侧栏列 `overflow:hidden`），语义是「设置旁边的小动作」。往里塞一整行（`flex: 0 0 auto; width: 100%`）会占满 272px，把同一座位里别的插件（mimir 的「研究」、cordis 徽标）推出可视区。预设是页面级的东西，不该占这条轨道。
-- **行为**：先 `onDismiss()` 关菜单，再 `pluginNavigation.openList()` 落到 Plugins 页，最后点该页渲染出来的标签按钮（标签选择属于那个页面自己，没有公开 API），rAF 重试最多 40 帧，标签始终不出现就 warn 放弃。
+- **为什么不放底部**：`sidebar.footer.action` 的容器是 `.footerActions{display:flex}`（不换行、不收缩），所在列由 `dsh-client-ui-layout` 的 `.sidebarCol{overflow:hidden}` 裁边。往里塞一整行（`flex: 0 0 auto; width: 100%`）就会占满 272px 的整条，把同一座位里别的插件（mimir 的「研究」、cordis 徽标）推出列外并裁掉。预设是页面级的东西，不该占这条轨道。
+- **行为**：先 `onDismiss()` 关菜单，再 `pluginNavigation.openList()` 落到 Plugins 页，最后点该页渲染出来的标签按钮并把焦点交给它（标签选择属于那个页面自己，没有公开 API），用 rAF 轮询最多 3 秒；标签始终不出现就 warn 放弃，不会让点击看起来毫无反应。
 - **外观**：用宿主的 `MenuItemButton`（平台模块 `@deepseek-ai/dsh-client-ui-primitives`），16px 字形格 + 13/18 文字，和宿主自己的菜单行同一套键盘与焦点行为；拿不到该原语时退化成同样尺寸的裸 `button[role=menuitem]`，不会让整个 client bundle 挂掉。
 - **图标**：`icon.svg` 的单色版（`PluginMark`，16px，`currentColor`），不起额外请求。
 - **当前是哪一套**：面板里的「当前」按**能真正套用的子集**比较——预设点名的 bundle 如果已从 profile 移除，套用时会被跳过，所以它也参与不了匹配；两套化简后相同时用 Host 记录的 `applied`（旧文件回退到 `last.name` 的 `before <预设名>`）。

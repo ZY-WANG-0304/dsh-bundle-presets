@@ -512,10 +512,10 @@ export function apply(ctx) {
       if (result.blocked.length > 0) {
         return { error: 'unappliable', blocked: result.blocked, plan: result.plan }
       }
-      // Record which preset this selection came from, so the switcher can name it
-      // even when two presets reduce to the same applicable bundles. The undo
-      // snapshot is written only when the manifest actually moved: a partial
-      // switch still needs a way back.
+      // Record which preset this selection came from, so the Plugins panel can
+      // name it even when two presets reduce to the same applicable bundles. The
+      // undo snapshot is written only when the manifest actually moved: a
+      // partial switch still needs a way back.
       const changed = result.steps.some(step => step.changed)
       await mutateLocked(state => {
         state.applied = name

@@ -407,15 +407,19 @@ window.__ModuleLoader__.load({
       }
     })()
 
-    function PresetsMenuRow({ onDismiss, seat, navigate }) {
-      const t = typeof seat === 'function' ? seat : fallbackT
+    function PresetsMenuRow({ onDismiss, t: frameSeat, seat, navigate }) {
+      // The slot host injects `t` bound to this entry's locale namespace and
+      // re-renders the row on a language switch; the local seat is the fallback.
+      const t = typeof frameSeat === 'function' ? frameSeat : typeof seat === 'function' ? seat : fallbackT
       const label = t('menuRow')
       const choose = () => {
         if (typeof onDismiss === 'function') onDismiss()
         navigate()
       }
+      // A React component may be a function, `memo` or `forwardRef`; only a
+      // missing export should drop to the fallback row.
       const Item = menuPrimitives.MenuItemButton
-      if (typeof Item === 'function') {
+      if (Item !== undefined && Item !== null) {
         return h(Item, { icon: h(PluginMark, { size: 16 }), onSelect: choose }, label)
       }
       return h('button', {
@@ -852,6 +856,8 @@ window.__ModuleLoader__.load({
         // worth of presets does not belong in it. The row below is a plain
         // action that lands on our tab on the Plugins page.
         const layout = ctx.get('layout')
+        /** How long the Plugins page gets to render our tab after `openList()`. */
+        const TAB_WAIT_MS = 3000
         /**
          * Open the Plugins page on our contributed tab. The page owns its tab
          * selection and only exposes `openList` / `openBundle` (both force the
@@ -866,21 +872,29 @@ window.__ModuleLoader__.load({
           } catch (error) {
             console.warn('dsh-bundle-presets: cannot open the Plugins page', error)
           }
-          let frames = 0
+          if (typeof document === 'undefined') return
+          const now = () => (typeof performance === 'undefined' ? Date.now() : performance.now())
+          const deadline = now() + TAB_WAIT_MS
+          const raf = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+            ? next => window.requestAnimationFrame(next)
+            : next => setTimeout(next, 16)
           const selectTab = () => {
             const button = document.querySelector('[role="tab"][id$="-bundle-presets"]')
               ?? document.querySelector('[id$="-bundle-presets"][role]')
             if (button !== null) {
               button.click()
+              // The row already closed the menu; without this the focus would be
+              // left on the sidebar's More button instead of the tab it opened.
+              if (typeof button.focus === 'function') button.focus()
               return
             }
-            if (++frames > 40) {
+            if (now() > deadline) {
               console.warn('dsh-bundle-presets: the Plugins page did not render the Presets tab')
               return
             }
-            window.requestAnimationFrame(selectTab)
+            raf(selectTab)
           }
-          window.requestAnimationFrame(selectTab)
+          raf(selectTab)
         }
         ctx.slots.inject('sidebar.panellist.actions', () => ctx.slots.register({
           name: 'sidebar.panellist.actions',
