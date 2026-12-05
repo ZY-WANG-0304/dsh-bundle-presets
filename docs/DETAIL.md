@@ -61,6 +61,7 @@ node tests/client.test.mjs   # 浏览器半体：注册了哪些座位、点那�
 
 ## 边界与已知限制
 
+- **需要 DSH 0.2.2-rc.1 及以上、0.3 以下**：侧栏「更多」菜单的座位 `sidebar.panellist.actions` 在 0.2.1-rc.3 才出现。下界写成 pre-release 是必须的——宿主的引擎校验是 `semver.satisfies(version, range, { includePrerelease: true })`，而 `0.2.2-rc.3` 按 semver 排在 `0.2.2` 之前，写 `>=0.2.2` 会把当前这版宿主自己挡在门外。更老的宿主上 `ctx.slots.inject` 不会触发，插件会安静地只保留 Plugins 标签页、没有侧栏入口。0.3 的上界是因为还没有验证过那条线，验证后放开即可。
 - **只对 Web 形态有效**：bundle 声明了 `pluginManager` 与 `webServer` 两个必需服务，所以只会在 web / desktop 这类有浏览器面的 profile 里挂载；headless / SDK / ACP profile 不会启动它。
 - **状态文件按 profile 隔离**：存在 `<profile 目录>/bundle-presets.json`，不跨 profile 同步。
 - **切换是重活**：一次套用会触发多次重组，正在运行的会话可能短暂看到插件上下线；这是 HMR 重组的正常代价，不是数据丢失。
