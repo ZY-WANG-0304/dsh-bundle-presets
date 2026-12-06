@@ -9,16 +9,15 @@
 - **撤销**：只有真正发生变化的套用才会写 `last`（空操作不会覆盖它）；撤销成功后再把 `last` 指向刚离开的组合，所以可以来回切。
 - **受保护 bundle 关不掉**：`dsh-base`、`dsh-web-app` 这类含受保护行的 bundle 由插件管理器拒绝关闭，预设套用不会把界面关死。
 
-## 侧栏快速切换
+## 侧栏入口
 
-侧栏底部（设置上方）注册了一行 **插件组合预设**（`sidebar.footer.action`，order 20）。它只消费 `{ wide }`：
+入口是侧栏**更多**菜单里的一行 **插件组合预设**（`sidebar.panellist.actions`，order 40），点一下就打开 Plugins 页并选中其中的 **组合预设** 标签。
 
-- 悬停约 140ms 展开右侧浮出菜单，指针离开该行与菜单约 280ms 后关闭；触屏/粗指针不触发悬停，只能点击。
-- 菜单按 `/state` 的 `presets` 列表渲染，当前这套用集合相等判定并打勾；每行尾部显示 bundle 数，套用中显示转圈。
-- 菜单底部固定两行：**撤销上次切换**（无 `last` 时禁用）、**管理预设…**（跳到 Plugins 页并选中 **组合预设** 标签；标签选择属于那个页面自己，只能先 `pluginNavigation.openList()` 再点它渲染出来的标签按钮）。
-- 横向几何与侧栏原生行（`dsh-client-ui-sidebar` 的 `.panelRow`）在展开态一致：280px 侧栏下，行盒 `8→272`、3px 透明 inset 边框让悬停底板落在 `11→269`、9px 内边距让图标落在 20px、label 落在 42px，和「更多」及导航行完全一致；高度 32px、圆角 `--dsw-radius-md`、悬停色 `--dsw-alias-interactive-bg-hover` 同理（插件显式写出 `width: 100%`、字号与变量回退值）。悬停只用 `background-color` 且和原生一样放进 `@media (hover: hover)`：`background` 简写会把 `background-clip` 重置回 `border-box`，3px inset 就没了——底板会变成 `8→272`，左右各比原生宽 3px；触屏上 `:hover` 也不会粘住。
-- 行首图标是 `icon.svg` 的**单色版**（三条递减的层 + 对勾，`currentColor` 描边，16px），和其他侧栏导航字形同一笔画，不发额外请求。
-- 「当前是哪一套」按**能真正套用的子集**比较：预设里点名的 bundle 如果已从 profile 移除，套用时会被跳过，所以它也参与不了匹配。两套预设化简后相同时，显示 Host 记录的 `applied`（旧文件回退到 `last.name` 的 `before <预设名>`）。
+- **为什么不放底部**：`sidebar.footer.action` 的容器是 `.footerActions{display:flex}`（不换行、不收缩），所在列由 `dsh-client-ui-layout` 的 `.sidebarCol{overflow:hidden}` 裁边。往里塞一整行（`flex: 0 0 auto; width: 100%`）就会占满 272px 的整条，把同一座位里别的插件（mimir 的「研究」、cordis 徽标）推出列外并裁掉。预设是页面级的东西，不该占这条轨道。
+- **行为**：先 `onDismiss()` 关菜单，再 `pluginNavigation.openList()` 落到 Plugins 页，最后点该页渲染出来的标签按钮并把焦点交给它（标签选择属于那个页面自己，没有公开 API），用 rAF 轮询最多 3 秒；标签始终不出现就 warn 放弃，不会让点击看起来毫无反应。
+- **外观**：用宿主的 `MenuItemButton`（平台模块 `@deepseek-ai/dsh-client-ui-primitives`），16px 字形格 + 13/18 文字，和宿主自己的菜单行同一套键盘与焦点行为；拿不到该原语时退化成同样尺寸的裸 `button[role=menuitem]`，不会让整个 client bundle 挂掉。
+- **图标**：`icon.svg` 的单色版（`PluginMark`，16px，`currentColor`），不起额外请求。
+- **当前是哪一套**：面板里的「当前」按**能真正套用的子集**比较——预设点名的 bundle 如果已从 profile 移除，套用时会被跳过，所以它也参与不了匹配；两套化简后相同时用 Host 记录的 `applied`（旧文件回退到 `last.name` 的 `before <预设名>`）。
 
 ## 它不做什么
 
@@ -55,12 +54,14 @@ curl -s -X POST "$B/delete" -H 'content-type: application/json' -d '{"name":"写
 ```sh
 node tests/plan.test.mjs     # 纯函数
 node tests/routes.test.mjs   # 路由级（会起一个临时 HTTP server，不碰真实 profile）
+node tests/client.test.mjs   # 浏览器半体：注册了哪些座位、点那一行会发生什么
 ```
 
 路由测试是这轮修复的护栏：它在临时目录里起真 server、把 `pluginManager` 换成 stub，因此能复现"套用后写队列死锁"这类只在真实 handler 里出现的问题。
 
 ## 边界与已知限制
 
+- **需要 DSH 0.2.2-rc.1 及以上、0.3 以下**：侧栏「更多」菜单的座位 `sidebar.panellist.actions` 在 0.2.1-rc.3 才出现。下界写成 pre-release 是必须的——宿主的引擎校验是 `semver.satisfies(version, range, { includePrerelease: true })`，而 `0.2.2-rc.3` 按 semver 排在 `0.2.2` 之前，写 `>=0.2.2` 会把当前这版宿主自己挡在门外。更老的宿主上 `ctx.slots.inject` 不会触发，插件会安静地只保留 Plugins 标签页、没有侧栏入口。0.3 的上界是因为还没有验证过那条线，验证后放开即可。
 - **只对 Web 形态有效**：bundle 声明了 `pluginManager` 与 `webServer` 两个必需服务，所以只会在 web / desktop 这类有浏览器面的 profile 里挂载；headless / SDK / ACP profile 不会启动它。
 - **状态文件按 profile 隔离**：存在 `<profile 目录>/bundle-presets.json`，不跨 profile 同步。
 - **切换是重活**：一次套用会触发多次重组，正在运行的会话可能短暂看到插件上下线；这是 HMR 重组的正常代价，不是数据丢失。
@@ -77,7 +78,7 @@ node tests/routes.test.mjs   # 路由级（会起一个临时 HTTP server，不�
 | --- | --- |
 | `index.js` | Host 半体：路由、读写预设文件、驱动 `pluginManager.setBundleEnabled` |
 | `plan.js` | 纯函数：差集规划与名称校验（可单测） |
-| `client.js` | 浏览器半体：Plugins 页的 `plugins.tab` 标签页 + 侧栏底部的快速切换行 |
+| `client.js` | 浏览器半体：Plugins 页的 `plugins.tab` 标签页 + 侧栏「更多」菜单里的一行入口 |
 | `cordis.patch.yml` | bundle 层，插入 `bundle-presets` 这一行 |
 | `tests/plan.test.mjs` | 纯函数：差集、名称校验、预检拒绝、self 保护 |
 | `tests/routes.test.mjs` | 路由级：真 HTTP + stub 插件管理器，覆盖套用/回滚/撤销快照/预检拒绝/围栏/损坏自愈/并发保存/文件锁 |
